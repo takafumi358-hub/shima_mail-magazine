@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>メルマガ配信分析ダッシュボード｜グットラックshima</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root {
+    --orange: #F07A12; --orange-d: #C25A00; --orange-l: #FFF3E8;
+    --bg: #F6F4F1; --panel: #FFFFFF; --line: #E6E1DA; --fg: #2B2B2B; --muted: #6E6A64;
+    --ok: #1E8E3E; --bad: #C62828; --warn: #B26A00; --slate: #6B7A8F;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif; font-size: 14px; }
+  button, input, select { font: inherit; }
+  .hd { background: var(--orange); color: #fff; padding: 16px 24px 0; }
+  .hd-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .hd h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: .02em; }
+  .hd .sub { margin: 4px 0 12px; font-size: 12px; opacity: .92; }
+  .who { font-size: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .who button { background: rgba(255,255,255,.18); color: #fff; border: 1px solid rgba(255,255,255,.5); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  .who button:hover { background: rgba(255,255,255,.3); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+  .tab { border: 0; background: transparent; color: rgba(255,255,255,.9); padding: 10px 14px; border-radius: 8px 8px 0 0; cursor: pointer; }
+  .tab:hover { background: rgba(255,255,255,.15); }
+  .tab.on { background: var(--bg); color: var(--orange-d); font-weight: 700; }
+  main { padding: 20px 24px 32px; max-width: 1400px; margin: 0 auto; }
+  .sec[hidden] { display: none; }
+  .lead { font-size: 17px; line-height: 1.7; margin: 0 0 6px; }
+  .lead b { color: var(--orange-d); }
+  .note { color: var(--warn); font-size: 12px; margin: 0 0 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0; }
+  .card, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .card { border-top: 3px solid var(--orange); }
+  .k { font-size: 12px; color: var(--muted); }
+  .v { font-size: 28px; font-weight: 700; margin: 4px 0; font-variant-numeric: tabular-nums; }
+  .v small { font-size: 14px; color: var(--muted); margin-left: 2px; font-weight: 400; }
+  .s { font-size: 12px; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+  .panel { margin-bottom: 12px; min-width: 0; }
+  .panel h3 { margin: 0 0 10px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .chart { position: relative; min-height: 220px; }
+  .chart svg { display: block; max-width: 100%; }
+  .chart text { font-size: 11px; fill: var(--muted); }
+  .grid line { stroke: #EEEAE4; } .grid path { display: none; }
+  .axis path, .axis line { stroke: #CFC8BF; }
+  .tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.12); padding: 6px 8px; border-radius: 6px; font-size: 12px; max-width: 260px; opacity: 0; z-index: 5; }
+  .legend { font-size: 12px; color: var(--muted); }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 8px; vertical-align: -1px; }
+  .cap { font-size: 12px; color: var(--muted); margin: 6px 0; }
+  details.defs { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  details.defs summary { cursor: pointer; color: var(--fg); }
+  details.defs li { margin: 4px 0; }
+  .ctl { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 12px; }
+  .ctl label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .in, select.in { padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--fg); min-width: 180px; }
+  .btn { background: var(--orange); color: #fff; border: 0; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-weight: 700; }
+  .btn:hover { background: #D96A08; } .btn:disabled { opacity: .5; cursor: default; }
+  .btn.sub { background: #fff; color: var(--fg); border: 1px solid var(--line); font-weight: 400; }
+  .btn.sub:hover { background: var(--orange-l); }
+  .btn.small { padding: 4px 10px; font-size: 12px; }
+  .btn.danger { color: var(--bad); }
+  table.t { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+  table.t th { text-align: left; color: var(--muted); font-weight: 700; border-bottom: 2px solid var(--orange); padding: 6px 8px; position: sticky; top: 0; background: #fff; z-index: 1; }
+  table.t td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; word-break: break-word; }
+  table.t .n { text-align: right; white-space: nowrap; }
+  table.t tbody tr:hover td { background: var(--orange-l); }
+  .tall { max-height: 640px; overflow-y: auto; }
+  .l2 { color: var(--muted); font-size: 11px; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; background: #EEE; white-space: nowrap; }
+  .badge.hot { background: #FDE2CC; color: var(--orange-d); font-weight: 700; }
+  .badge.bad { background: #FBE3E3; color: var(--bad); }
+  .badge.ok { background: #E3F4E7; color: var(--ok); }
+  .lock { max-width: 560px; border-top: 3px solid var(--orange); }
+  .msg { font-size: 12px; margin: 4px 0; } .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal[hidden] { display: none; }
+  .modal .box { background: #fff; border-radius: 12px; padding: 22px; width: 100%; max-width: 380px; border-top: 4px solid var(--orange); }
+  .modal h2 { margin: 0 0 12px; font-size: 17px; }
+  .modal label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .modal .in { width: 100%; }
+  .modal .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+  .loading { padding: 40px; text-align: center; color: var(--muted); }
+  footer { text-align: center; font-size: 12px; color: var(--muted); padding: 16px; }
+  @media (max-width: 640px) {
+    .hd { padding: 12px 14px 0; } main { padding: 14px; }
+    .hd h1 { font-size: 18px; }
+    .tab { padding: 8px 10px; font-size: 13px; }
+    .grid2 { grid-template-columns: 1fr; }
+    .in, select.in { min-width: 0; width: 100%; }
+    .ctl label { flex: 1 1 140px; }
+    .hide-sp { display: none; }
+    table.sp thead { display: none; }
+    table.sp, table.sp tbody, table.sp tr, table.sp td { display: block; width: 100%; }
+    table.sp tr { border-bottom: 1px solid var(--line); padding: 8px 4px; }
+    table.sp td { border: 0; padding: 3px 8px; text-align: left !important; display: flex; gap: 10px; }
+    table.sp td::before { content: attr(data-label); flex: 0 0 34%; color: var(--muted); font-size: 11px; }
+    table.sp td[data-label=""]::before { content: none; }
+    table.sp td > * { flex: 1; min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="hd">
+  <div class="hd-row">
+    <div>
+      <h1>メルマガ配信分析ダッシュボード</h1>
+      <p class="sub">グットラックshima ／ Sansan配信結果より <span id="period"></span></p>
+    </div>
+    <div class="who" id="who"></div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button class="tab on" data-tab="summary">サマリ</button>
+    <button class="tab" data-tab="trend">配信推移</button>
+    <button class="tab" data-tab="columns">カラム別</button>
+    <button class="tab" data-tab="corp">法人・業態</button>
+    <button class="tab" data-tab="people">受信者一覧 🔒</button>
+    <button class="tab" data-tab="upload">データ更新 🔒</button>
+    <button class="tab" data-tab="members" id="tab-members" hidden>管理メンバー</button>
+  </nav>
+</header>
+
+<main>
+  <div class="loading" id="loading">データを読み込んでいます…</div>
+
+  <section class="sec" id="summary" hidden>
+    <p class="lead" id="lead"></p>
+    <p class="note" id="partial-note"></p>
+    <div class="cards" id="cards"></div>
+    <div class="grid2">
+      <div class="panel"><h3>開封率の推移（%）</h3><div class="chart" id="ch-open"></div><p class="cap">白抜きの点は開封が集計途中の回</p></div>
+      <div class="panel"><h3>クリック人数の推移 <span class="legend"><span class="sw" style="background:var(--orange)"></span>人によるクリック<span class="sw" style="background:var(--slate)"></span>ボット疑い</span></h3><div class="chart" id="ch-click"></div></div>
+      <div class="panel"><h3>どのリンクが押されたか（人のクリック・累計）</h3><div class="chart" id="ch-links"></div></div>
+      <div class="panel"><h3>業態別の受信者数</h3><div class="chart" id="ch-ind"></div></div>
+    </div>
+    <details class="defs"><summary>用語と判定ルール</summary>
+      <ul>
+        <li><b>人クリック率</b>：到達数のうち、人によるクリックがあった受信者の割合。</li>
+        <li><b>ボット疑い</b>：1通の中で8本以上のリンクを同時に押したクリック。受信側のセキュリティ製品がリンクを自動確認したものとみなし、人のクリックから除外。</li>
+        <li><b>集計途中</b>：開封率が他の回の中央値の6割未満の回（配信直後に書き出したCSVなど）。平均からは除外。</li>
+        <li><b>ホットリード</b>：人によるクリックが2回以上ある受信者。<b>常時不達</b>：配信されたすべての回で不達の受信者。</li>
+        <li><b>法人</b>：会社名に法人格（株式会社・有限会社・合同会社・(株)・組合・社団法人など）が入っている、またはメールのドメインがフリーメール・プロバイダ・携帯キャリア以外。</li>
+        <li><b>業態</b>：会社名・部署名、なければ法人ドメインに含まれる語から自動判定。判別できない法人は会社サイトやGoogle検索で調べた結果（Web調査）を使います。管理者が受信者一覧から個別に設定することもでき、個別設定 → Web調査 → 自動判定の順に優先します。</li>
+        <li><b>開封</b>：メールソフトの画像自動読み込みでも開封になるため、実際より高めに出ることがあります。</li>
+        <li><b>個人情報</b>：ログインしていない状態では、氏名・メールアドレスは一切読み込みません。</li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="sec" id="trend" hidden>
+    <div class="panel"><h3>配信回ごとの成績 <button class="btn sub small" id="dl-weekly">CSVダウンロード</button></h3>
+      <div class="tall"><table class="t sp" id="t-weekly"></table></div>
+    </div>
+  </section>
+
+  <section class="sec" id="columns" hidden>
+    <div class="ctl">
+      <label>配信回 <select class="in" id="sel-week"></select></label>
+      <label>カラム <select class="in" id="sel-col"></select></label>
+    </div>
+    <p class="lead" id="col-meta"></p>
+    <div class="grid2">
+      <div class="panel"><h3>上位の値（件数）</h3><div class="chart" id="ch-col"></div></div>
+      <div class="panel"><h3>値ごとの件数と開封率（上位300）</h3><div class="tall"><table class="t" id="t-col"></table></div></div>
+    </div>
+  </section>
+
+  <section class="sec" id="corp" hidden>
+    <div class="panel"><h3>法人区分・ドメイン種別ごとの反応</h3><table class="t sp" id="t-seg"></table></div>
+    <div class="panel"><h3>業態別の反応</h3><table class="t sp" id="t-ind"></table>
+      <p class="cap">業態は自動判定と、判別できなかった法人のWeb調査（会社サイト・Google検索）の結果です。管理者は受信者一覧で個別に直せます（直した内容はここにも反映されます）。</p></div>
+  </section>
+
+  <section class="sec" id="people" hidden>
+    <div class="panel lock" id="people-lock">
+      <h3>🔒 受信者一覧は管理者専用です</h3>
+      <p>氏名・メールアドレスを含む受信者ごとの一覧と、そのダウンロードは、管理メンバーとしてログインした人だけが利用できます。</p>
+      <button class="btn" data-login>管理者ログイン</button>
+    </div>
+    <div id="people-body" hidden>
+      <div class="ctl">
+        <label>検索 <input class="in" id="p-q" type="search" placeholder="会社名・氏名・メール"></label>
+        <label>法人区分 <select class="in" id="p-seg"><option value="">すべて</option><option>法人</option><option>個人・不明</option></select></label>
+        <label>業態 <select class="in" id="p-ind"></select></label>
+        <label>状態 <select class="in" id="p-st"><option value="">すべて</option><option>ホット（複数回クリック）</option><option>クリック1回</option><option>開封あり</option><option>未開封</option><option>常時不達</option></select></label>
+        <label>並び順 <select class="in" id="p-sort"><option value="hc">人クリック回数</option><option value="op">開封回数</option><option value="b">不達回数</option></select></label>
+        <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="p-edit"> 業態を編集</label>
+        <button class="btn sub" id="dl-people">表示中の一覧をCSVで保存</button>
+      </div>
+      <p class="cap" id="p-count"></p>
+      <div class="panel tall" style="padding:0"><table class="t sp" id="t-people"></table></div>
+    </div>
+  </section>
+
+  <section class="sec" id="upload" hidden>
+    <div class="panel lock" id="upload-lock">
+      <h3>🔒 データ更新は管理者専用です</h3>
+      <p>配信結果CSVの取り込みは、管理メンバーとしてログインした人だけができます。</p>
+      <button class="btn" data-login>管理者ログイン</button>
+    </div>
+    <div id="upload-body" hidden>
+      <div class="panel"><h3>配信結果CSVを取り込む</h3>
+        <p>Sansanからダウンロードした配信結果のCSV（1配信につき1ファイル）を選んで「取り込む」を押してください。複数ファイルをまとめて選べます。配信日はファイル名の8桁の日付（例：20261216）から読み取ります。同じ配信日を取り込み直すと上書きされます（配信直後のCSVを、開封が出そろってから入れ直すときに使えます）。</p>
+        <div class="ctl">
+          <label>CSVファイル <input class="in" id="up-file" type="file" accept=".csv,text/csv" multiple></label>
+          <label>配信日（ファイル名に日付がない場合） <input class="in" id="up-date" type="text" inputmode="numeric" placeholder="例 20261216"></label>
+          <button class="btn" id="up-go">取り込む</button>
+        </div>
+        <div id="up-msg"></div>
+      </div>
+      <div class="panel"><h3>業態のWeb調査 <button class="btn sub small" id="rs-reload">更新</button></h3><div id="rs-status" class="cap">—</div>
+        <p class="cap">判別できなかった法人の業態を、GASが会社サイトとGoogle検索（Gemini）で少しずつ調べています。開始・停止はスクリプトエディタの startResearch／stopResearch で行います。結果は「法人・業態」タブと受信者一覧に自動で反映されます。</p></div>
+      <div class="panel"><h3>取り込み済みの配信回</h3><div class="tall"><table class="t sp" id="t-weeks"></table></div></div>
+    </div>
+  </section>
+
+  <section class="sec" id="members" hidden>
+    <div class="panel"><h3>管理メンバーを追加</h3>
+      <div class="ctl">
+        <label>メールアドレス <input class="in" id="m-email" type="email"></label>
+        <label>氏名 <input class="in" id="m-name" type="text"></label>
+        <label>権限 <select class="in" id="m-role"><option>管理者</option><option>オーナー</option></select></label>
+        <label>初期パスワード（10文字以上・英数字） <input class="in" id="m-pw" type="text" autocomplete="off"></label>
+        <button class="btn sub" id="m-gen">自動生成</button>
+        <button class="btn" id="m-add">追加する</button>
+      </div>
+      <div id="m-msg"></div>
+      <p class="cap">オーナー：受信者一覧・CSV取り込み・メンバー管理ができます。管理者：受信者一覧とCSV取り込みができます。初期パスワードは本人に別経路で伝えてください。初回ログイン時に変更を求めます。</p>
+    </div>
+    <div class="panel"><h3>管理メンバー一覧</h3><table class="t sp" id="t-members"></table></div>
+  </section>
+</main>
+<footer>©M-Creative Lounge合同会社</footer>
+
+<div class="modal" id="m-login" hidden>
+  <form class="box" id="f-login">
+    <h2>管理者ログイン</h2>
+    <label>メールアドレス</label><input class="in" id="l-email" type="email" autocomplete="username" required>
+    <label>パスワード</label><input class="in" id="l-pw" type="password" autocomplete="current-password" required>
+    <div id="l-msg"></div>
+    <div class="row"><button type="button" class="btn sub" data-close>キャンセル</button><button class="btn" type="submit">ログイン</button></div>
+  </form>
+</div>
+<div class="modal" id="m-pw" hidden>
+  <form class="box" id="f-pw">
+    <h2>パスワードの変更</h2>
+    <p class="cap" id="pw-note"></p>
+    <label>現在のパスワード</label><input class="in" id="pw-old" type="password" autocomplete="current-password" required>
+    <label>新しいパスワード（10文字以上・英字と数字を含む）</label><input class="in" id="pw-new" type="password" autocomplete="new-password" required>
+    <label>新しいパスワード（確認）</label><input class="in" id="pw-new2" type="password" autocomplete="new-password" required>
+    <div id="pw-msg"></div>
+    <div class="row"><button type="button" class="btn sub" data-close>閉じる</button><button class="btn" type="submit">変更する</button></div>
+  </form>
+</div>
+
+<script>
+/* ======================= 設定 ======================= */
+// GASのウェブアプリURL（デプロイ後にここを書き換える）
+const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxI-cN9gHH5Yhb0t22lpbsoOxPKiubpOCw8-qkYZRyDxDitPXWiSGtcEUMO7t_nMNHXxA/exec';
+
+/* ======================= 共通 ======================= */
+const ORANGE = '#F07A12', SLATE = '#6B7A8F';
+const BOT_MIN = 8; // 1通で8本以上同時クリック＝自動クリック（ボット疑い）
+const $ = (id) => document.getElementById(id);
+const nf = d3.format(',');
+const fmtNum = (v) => (typeof v === 'number' ? (Number.isInteger(v) ? nf(v) : String(v)) : String(v ?? ''));
+const fmtDate = (d) => String(d).slice(0, 4) + '/' + String(d).slice(4, 6) + '/' + String(d).slice(6, 8);
+const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
+const pct = (a, b) => (b ? (a / b) * 100 : 0);
+const isBot = (t) => t.length >= BOT_MIN;
+const store = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} },
+};
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v != null) e.setAttribute(k, v); }
+  for (const c of kids) if (c != null) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+function msg(box, text, kind) { box.replaceChildren(el('p', { class: 'msg ' + (kind || ''), text })); }
+
+const S = { pub: null, m: null, token: store.get('mm_token'), me: null, ppl: null, week: '', col: '宛先（会社名）', tab: 'summary' };
+
+/* ======================= API ======================= */
+async function apiGet(action) {
+  const r = await fetch(GAS_API_URL + '?action=' + encodeURIComponent(action) + '&t=' + Date.now());
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || '読み込みに失敗しました'); return j;
+}
+async function apiPost(action, body) {
+  const r = await fetch(GAS_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, token: S.token }, body || {})) });
+  const j = await r.json();
+  if (!j.ok && j.auth) { setSession(null, null); }
+  if (!j.ok) throw new Error(j.error || '処理に失敗しました');
+  return j;
+}
+
+/* ======================= モデル ======================= */
+function buildModel(pub) {
+  const recips = pub.recips.map((a) => ({ co: a[0] || '', dept: a[1] || '', title: a[2] || '', list: a[3] || '', dtype: a[4] || '', corp: !!a[5], ind: a[6] || '', src: a[7] || '自動' }));
+  const N = recips.length;
+  const weeks = pub.weeks.map((w) => {
+    const st = new Array(N).fill('.'); for (let i = 0; i < Math.min(N, w.s.length); i++) st[i] = w.s[i];
+    return { date: w.date, st, rs: w.r || {}, cl: w.c || {}, file: w.file, rows: w.rows, uploadedAt: w.uploadedAt };
+  });
+  const ors = weeks.map((w) => { let d = 0, o = 0; for (const s of w.st) { if (s === 'O') { o++; d++; } else if (s === 'U') d++; } return d ? o / d : 0; });
+  const med = d3.median(ors) || 0;
+  weeks.forEach((w, i) => { w.partial = ors[i] < med * 0.6; w.stat = weekStats(w); });
+  const people = recips.map((r, i) => {
+    let sent = 0, dl = 0, b = 0, op = 0, hc = 0, bc = 0, last = '';
+    for (const w of weeks) {
+      const s = w.st[i]; if (s === '.') continue;
+      sent++; last = w.date; if (s === 'B') b++; else dl++; if (s === 'O') op++;
+      const c = w.cl[i]; if (c && c.length) { if (isBot(c)) bc++; else hc++; }
+    }
+    const status = sent && b === sent ? '常時不達' : hc >= 2 ? 'ホット（複数回クリック）' : hc === 1 ? 'クリック1回' : op > 0 ? '開封あり' : dl > 0 ? '未開封' : '—';
+    return Object.assign({ i, sent, dl, b, op, hc, bc, last, status }, r);
+  }).filter((p) => p.sent > 0);
+  return { recips, weeks, people };
+}
+function weekStats(w) {
+  let sent = 0, dl = 0, op = 0, bot = 0, hum = 0;
+  w.st.forEach((s, i) => {
+    if (s === '.') return; sent++; if (s !== 'B') dl++; if (s === 'O') op++;
+    const c = w.cl[i]; if (c && c.length) { if (isBot(c)) bot++; else hum++; }
+  });
+  return { sent, dl, op, bot, hum };
+}
+function linkLabel(t) {
+  if (t.startsWith('D:')) return '個別車両詳細';
+  const L = { LINE: 'LINE友だち追加', '/': 'トップページ', '/truck/': 'トラック一覧', C4: 'キャンペーン4', S93: '車両検索(タグ93)', '/truck-kaitori/': 'トラック買取', '/kenki-kaitori/': '建機買取', '/container/': 'コンテナ', '/labo/': 'ラボ', '/lease/': 'リース' };
+  if (L[t]) return L[t]; if (t.startsWith('/parts')) return 'パーツ'; return t;
+}
+function tokenOf(url) {
+  let p = String(url).replace(/\?.*$/, '');
+  if (p.includes('line.me')) return 'LINE';
+  p = p.replace(/^https?:\/\/shima-corp\.com/, '');
+  const m = p.match(/^\/truck\/detail\/(-?\d+)\/?$/); if (m) return 'D:' + m[1];
+  if (p.startsWith('/truck/search')) return 'S93';
+  if (p.startsWith('/truck/campaign/4')) return 'C4';
+  return p || '/';
+}
+
+function summary(m) {
+  const full = m.weeks.filter((w) => !w.partial);
+  const avg = (f) => (full.length ? d3.mean(full, f) : 0);
+  let hum = 0, bot = 0, det = 0, tot = 0;
+  for (const w of m.weeks) for (const c of Object.values(w.cl)) { if (!c.length) continue; if (isBot(c)) { bot++; continue; } hum++; for (const t of c) { tot++; if (t.startsWith('D:')) det++; } }
+  const ps = m.people, corp = ps.filter((p) => p.corp).length, reach = ps.filter((p) => p.dl > 0).length, never = ps.filter((p) => p.dl > 0 && p.op === 0).length;
+  const last = m.weeks[m.weeks.length - 1];
+  return {
+    n: m.weeks.length, first: m.weeks[0] ? fmtDate(m.weeks[0].date) : '', last: last ? fmtDate(last.date) : '', lastPartial: !!(last && last.partial),
+    recips: ps.length, corp, corpR: r1(pct(corp, ps.length)),
+    dlR: r1(avg((w) => pct(w.stat.dl, w.stat.sent))), opR: r1(avg((w) => pct(w.stat.op, w.stat.dl))), ctr: r2(avg((w) => pct(w.stat.hum, w.stat.dl))), ctor: r1(avg((w) => pct(w.stat.hum, w.stat.op))),
+    hum, bot, botR: r1(pct(bot, hum + bot)), detR: r1(pct(det, tot)), never, neverR: r1(pct(never, reach)),
+    clickers: ps.filter((p) => p.hc > 0).length, hot: ps.filter((p) => p.hc >= 2).length, dead: ps.filter((p) => p.status === '常時不達').length,
+  };
+}
+function linkStats(m) {
+  const c = new Map(); let t = 0;
+  for (const w of m.weeks) for (const toks of Object.values(w.cl)) { if (!toks.length || isBot(toks)) continue; for (const k of toks) { const l = linkLabel(k); c.set(l, (c.get(l) || 0) + 1); t++; } }
+  return [...c].sort((a, b) => b[1] - a[1]).map(([l, n]) => ({ label: l, n, r: r1(pct(n, t)) }));
+}
+function groupStats(ps, key) {
+  return d3.rollups(ps, (v) => {
+    const dl = d3.sum(v, (p) => p.dl), sent = d3.sum(v, (p) => p.sent);
+    return { n: v.length, corp: v.filter((p) => p.corp).length, opener: v.filter((p) => p.op > 0).length, dlR: r1(pct(dl, sent)), opR: r1(pct(d3.sum(v, (p) => p.op), dl)), ctr: r2(pct(d3.sum(v, (p) => p.hc), dl)), clk: v.filter((p) => p.hc > 0).length, hot: v.filter((p) => p.hc >= 2).length };
+  }, key).sort((a, b) => b[1].n - a[1].n);
+}
+
+/* ======================= チャート ======================= */
+function frame(box, h) {
+  box.replaceChildren(); const W = Math.max(260, box.clientWidth || 320);
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', h).attr('role', 'img');
+  const tip = d3.select(box).append('div').attr('class', 'tip');
+  return { W, svg, tip };
+}
+function showTip(tip, box, ev, text) {
+  const [x, y] = d3.pointer(ev, box);
+  tip.text(text).style('opacity', 1).style('left', Math.max(0, Math.min(x + 12, box.clientWidth - 200)) + 'px').style('top', Math.max(0, y - 36) + 'px');
+}
+function lineChart(box, rows, series, unit, label) {
+  const H = 230, m = { t: 12, r: 14, b: 32, l: 40 };
+  const { W, svg, tip } = frame(box, H); svg.attr('aria-label', label);
+  const x = d3.scalePoint(rows.map((r) => r.date), [m.l, W - m.r]).padding(0.3);
+  const y = d3.scaleLinear([0, (d3.max(rows, (r) => d3.max(series, (s) => r[s.f])) || 1) * 1.15], [H - m.b, m.t]).nice();
+  svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.l - m.r)).tickFormat(''));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5));
+  const every = Math.ceil(rows.length / Math.max(2, Math.floor((W - 60) / 56)));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(rows.map((r) => r.date).filter((_, i) => i % every === 0)).tickFormat((d) => fmtDate(d).slice(5)));
+  series.forEach((s) => {
+    svg.append('path').datum(rows).attr('fill', 'none').attr('stroke', s.color).attr('stroke-width', 2).attr('d', d3.line().x((r) => x(r.date)).y((r) => y(r[s.f])));
+    svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.date)).attr('cy', (r) => y(r[s.f])).attr('r', 4)
+      .attr('fill', (r) => (r.partial ? '#fff' : s.color)).attr('stroke', s.color).attr('stroke-width', 2)
+      .on('pointerenter pointermove', (ev, r) => showTip(tip, box, ev, `${fmtDate(r.date)}　${s.name} ${fmtNum(r[s.f])}${unit}${r.partial ? '（集計途中）' : ''}`))
+      .on('pointerleave', () => tip.style('opacity', 0));
+  });
+}
+function barH(box, rows, lab, val, unit, label, extra) {
+  const rh = 24, H = rows.length * rh + 8;
+  const { W, svg, tip } = frame(box, H); svg.attr('aria-label', label);
+  const tmp = svg.append('g'); let lw = 0;
+  rows.forEach((r) => { const t = tmp.append('text').text(String(r[lab])); lw = Math.max(lw, t.node().getComputedTextLength()); }); tmp.remove();
+  const L = Math.min(lw + 10, W * 0.45), x = d3.scaleLinear([0, d3.max(rows, (r) => r[val]) || 1], [L, W - 56]);
+  const g = svg.append('g').selectAll('g').data(rows).join('g').attr('transform', (r, i) => `translate(0,${4 + i * rh})`);
+  g.append('text').attr('x', L - 6).attr('y', rh / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text((r) => { const s = String(r[lab]); return s.length > 18 ? s.slice(0, 17) + '…' : s; });
+  g.append('rect').attr('x', L).attr('y', 4).attr('height', rh - 8).attr('rx', 2).attr('fill', ORANGE).attr('width', (r) => Math.max(1, x(r[val]) - L))
+    .on('pointerenter pointermove', (ev, r) => showTip(tip, box, ev, `${r[lab]}：${fmtNum(r[val])}${unit}${extra ? extra(r) : ''}`))
+    .on('pointerleave', () => tip.style('opacity', 0));
+  g.append('text').attr('x', (r) => x(r[val]) + 4).attr('y', rh / 2).attr('dy', '0.35em').text((r) => fmtNum(r[val]));
+}
+function table(tbl, heads, rows) {
+  const thead = el('thead', null, el('tr', null, ...heads.map((h) => el('th', { class: h.n ? 'n' : '', text: h.t }))));
+  const tbody = el('tbody');
+  for (const r of rows) tbody.append(el('tr', null, ...heads.map((h) => { const v = h.f(r); const td = el('td', { class: h.n ? 'n' : '', 'data-label': h.t }); if (v instanceof Node) td.append(v); else td.textContent = typeof v === 'number' ? fmtNum(v) : String(v ?? ''); return td; })));
+  tbl.replaceChildren(thead, tbody);
+}
+function two(a, b) { return el('div', null, el('div', { text: a }), b ? el('div', { class: 'l2', text: b }) : null); }
+function downloadCSV(name, heads, rows) {
+  const esc = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const text = '﻿' + [heads.join(','), ...rows.map((r) => r.map(esc).join(','))].join('\r\n');
+  const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv' })), download: name });
+  document.body.append(a); a.click(); a.remove();
+}
+
+/* ======================= 描画 ======================= */
+function renderAll() {
+  const m = S.m; if (!m) return;
+  const sm = summary(m);
+  $('period').textContent = m.weeks.length ? `（${sm.first}〜${sm.last}・全${sm.n}回）` : '（まだデータがありません）';
+  renderSummary(sm); renderTrend(); renderColumns(); renderCorp(); renderPeople(); renderUpload();
+}
+function renderSummary(sm) {
+  const m = S.m;
+  const lead = $('lead'); lead.replaceChildren();
+  if (!m.weeks.length) { lead.textContent = 'まだ配信データがありません。管理者でログインし「データ更新」からCSVを取り込んでください。'; return; }
+  lead.append('平均開封率は', el('b', { text: sm.opR + '%' }), '、人によるクリック率は', el('b', { text: sm.ctr + '%' }), '。人のクリックの', el('b', { text: sm.detR + '%' }), 'が個別車両の詳細ページで、受信者の', el('b', { text: sm.neverR + '%' }), 'は一度も開封していません。');
+  $('partial-note').textContent = sm.lastPartial ? `※最新の ${sm.last} 配信は開封がまだ集計途中のため、平均値から除いています。開封が出そろった後のCSVを取り込み直すと反映されます。` : '';
+  const card = (k, v, unit, s) => el('div', { class: 'card' }, el('div', { class: 'k', text: k }), el('div', { class: 'v' }, fmtNum(v), unit ? el('small', { text: unit }) : null), el('div', { class: 's', text: s }));
+  $('cards').replaceChildren(
+    card('受信者数', sm.recips, '', `うち法人 ${nf(sm.corp)}（${sm.corpR}%）`),
+    card('平均到達率', sm.dlR, '%', `常時不達 ${nf(sm.dead)}件`),
+    card('平均開封率', sm.opR, '%', '到達数に対する開封数（集計途中の回を除く）'),
+    card('平均 人クリック率', sm.ctr, '%', `開封者中 ${sm.ctor}%`),
+    card('ボット疑いクリック', sm.botR, '%', `全クリック中。人 ${nf(sm.hum)}件／疑い ${nf(sm.bot)}件`),
+    card('ホットリード', sm.hot, '人', `クリック経験者 ${nf(sm.clickers)}人`),
+  );
+  drawCharts();
+}
+function drawCharts() {
+  const m = S.m; if (!m || !m.weeks.length || $('summary').hidden) return;
+  const rows = m.weeks.map((w) => ({ date: w.date, partial: w.partial, op: r1(pct(w.stat.op, w.stat.dl)), hum: w.stat.hum, bot: w.stat.bot }));
+  lineChart($('ch-open'), rows, [{ f: 'op', name: '開封率', color: ORANGE }], '%', '配信回ごとの開封率');
+  lineChart($('ch-click'), rows, [{ f: 'hum', name: '人によるクリック', color: ORANGE }, { f: 'bot', name: 'ボット疑い', color: SLATE }], '人', '配信回ごとのクリック人数');
+  barH($('ch-links'), linkStats(m), 'label', 'n', '件', 'リンク別の人クリック数', (r) => `（${r.r}%）`);
+  barH($('ch-ind'), groupStats(m.people, (p) => p.ind).map(([k, a]) => ({ k, n: a.n, o: r1(pct(a.opener, a.n)), c: a.clk })), 'k', 'n', '人', '業態別の受信者数', (r) => `／開封経験率 ${r.o}%・クリック経験者 ${r.c}人`);
+}
+function weeklyRows() {
+  return S.m.weeks.slice().reverse().map((w) => ({ w, s: w.stat }));
+}
+function renderTrend() {
+  table($('t-weekly'), [
+    { t: '配信日', f: (x) => two(fmtDate(x.w.date), x.w.partial ? '集計途中' : '確定') },
+    { t: '送信／到達／不達', n: 1, f: (x) => two(nf(x.s.sent), `${nf(x.s.dl)}／${nf(x.s.sent - x.s.dl)}`) },
+    { t: '到達率%', n: 1, f: (x) => r1(pct(x.s.dl, x.s.sent)) },
+    { t: '開封数／率%', n: 1, f: (x) => two(nf(x.s.op), r1(pct(x.s.op, x.s.dl)) + '%') },
+    { t: '人クリック／ボット疑い', n: 1, f: (x) => two(nf(x.s.hum), nf(x.s.bot)) },
+    { t: '人CTR%／CTOR%', n: 1, f: (x) => two(String(r2(pct(x.s.hum, x.s.dl))), r1(pct(x.s.hum, x.s.op)) + '%') },
+  ], weeklyRows());
+}
+
+const COLS = {
+  '宛先（会社名）': (r) => r.co, '宛先（部署名）': (r) => r.dept, '宛先（役職）': (r) => r.title, '名刺所有者': (r) => r.list,
+  'ドメイン種別': (r) => r.dtype, '法人区分': (r) => (r.corp ? '法人' : '個人・不明'), '業態': (r) => r.ind,
+  '到達 / 不達': (r, s) => (s === 'B' ? '不達' : '到達'), '開封 / 未開封': (r, s) => (s === 'B' ? '-' : s === 'O' ? '開封' : '未開封'),
+  'リンククリック': (r, s, c) => (s === 'B' ? '-' : !c || !c.length ? '未クリック' : isBot(c) ? 'ボット疑い（8本以上同時）' : '人によるクリック'),
+  '不達理由': (r, s, c, rs) => (s === 'B' ? rs || 'その他' : '-'),
+};
+function renderColumns() {
+  const m = S.m, sw = $('sel-week'), sc = $('sel-col');
+  if (!sc.options.length) sc.replaceChildren(...Object.keys(COLS).map((k) => new Option(k)));
+  sc.value = S.col;
+  const ws = m.weeks.slice().reverse();
+  sw.replaceChildren(...ws.map((w) => new Option(fmtDate(w.date) + (w.partial ? '（集計途中）' : ''), w.date)));
+  if (!ws.find((w) => w.date === S.week)) S.week = ws[0] ? ws[0].date : '';
+  sw.value = S.week;
+  const w = m.weeks.find((x) => x.date === S.week); if (!w) { $('col-meta').textContent = ''; $('t-col').replaceChildren(); $('ch-col').replaceChildren(); return; }
+  const f = COLS[S.col], agg = new Map(); let n = 0, blank = 0;
+  w.st.forEach((s, i) => {
+    if (s === '.') return; n++;
+    const raw = String(f(m.recips[i], s, w.cl[i], w.rs[i]) || '').trim(); if (!raw) blank++;
+    const v = raw || '（空欄）', a = agg.get(v) || { n: 0, dl: 0, op: 0 }; a.n++; if (s !== 'B') a.dl++; if (s === 'O') a.op++; agg.set(v, a);
+  });
+  const rows = [...agg].sort((a, b) => b[1].n - a[1].n).slice(0, 300).map(([v, a]) => ({ v, n: a.n, r: r1(pct(a.n, n)), o: r1(pct(a.op, a.dl)) }));
+  $('col-meta').textContent = `${fmtDate(w.date)} 配信の「${S.col}」：${nf(n)}行、値の種類 ${nf(agg.size)}、空欄 ${nf(blank)}件（入力率 ${r1(pct(n - blank, n))}%）`;
+  table($('t-col'), [{ t: '値', f: (x) => x.v }, { t: '件数', n: 1, f: (x) => x.n }, { t: '構成比%', n: 1, f: (x) => x.r }, { t: '開封率%', n: 1, f: (x) => x.o }], rows);
+  if (!$('columns').hidden) barH($('ch-col'), rows.slice(0, 15), 'v', 'n', '件', '選んだカラムの上位の値', (x) => `（${x.r}%／開封率 ${x.o}%）`);
+}
+function renderCorp() {
+  const ps = S.m.people;
+  const seg = [...groupStats(ps, (p) => (p.corp ? '法人' : '個人・不明')).map((x) => ['法人区分', ...x]), ...groupStats(ps, (p) => p.dtype).map((x) => ['ドメイン種別', ...x])];
+  table($('t-seg'), [
+    { t: '区分', f: (x) => two(x[1], x[0]) }, { t: '受信者数', n: 1, f: (x) => x[2].n }, { t: '構成比%', n: 1, f: (x) => r1(pct(x[2].n, ps.length)) },
+    { t: '到達率%', n: 1, f: (x) => x[2].dlR }, { t: '開封率%', n: 1, f: (x) => x[2].opR }, { t: '人CTR%', n: 1, f: (x) => x[2].ctr }, { t: 'クリック経験者', n: 1, f: (x) => x[2].clk },
+  ], seg);
+  table($('t-ind'), [
+    { t: '業態', f: (x) => x[0] }, { t: '受信者数', n: 1, f: (x) => x[1].n }, { t: '開封経験率%', n: 1, f: (x) => r1(pct(x[1].opener, x[1].n)) },
+    { t: '開封率%', n: 1, f: (x) => x[1].opR }, { t: '人CTR%', n: 1, f: (x) => x[1].ctr }, { t: 'クリック経験者', n: 1, f: (x) => x[1].clk }, { t: 'ホットリード', n: 1, f: (x) => x[1].hot },
+  ], groupStats(ps, (p) => p.ind));
+}
+
+/* ---------- 受信者一覧（管理者） ---------- */
+const LIMIT = 300;
+function peopleFiltered() {
+  const q = $('p-q').value.trim().toLowerCase(), seg = $('p-seg').value, ind = $('p-ind').value, st = $('p-st').value, sort = $('p-sort').value;
+  const E = S.ppl.emails, N = S.ppl.names;
+  return S.m.people.filter((p) => (!seg || (p.corp ? '法人' : '個人・不明') === seg) && (!ind || p.ind === ind) && (!st || p.status === st) &&
+    (!q || [p.co, N[p.i], E[p.i], p.dept, p.title].some((v) => String(v || '').toLowerCase().includes(q))))
+    .sort((a, b) => b[sort] - a[sort] || b.op - a.op);
+}
+function renderPeople() {
+  const ok = !!(S.me && S.ppl);
+  $('people-lock').hidden = ok; $('people-body').hidden = !ok;
+  if (!ok) return;
+  const pi = $('p-ind'), cur = pi.value;
+  if (!pi.options.length || pi.dataset.n !== String((S.pub.industries || []).length)) {
+    pi.replaceChildren(new Option('すべて', ''), ...(S.pub.industries || []).map((x) => new Option(x))); pi.dataset.n = String((S.pub.industries || []).length);
+  }
+  pi.value = cur;
+  const rows = peopleFiltered(), edit = $('p-edit').checked, E = S.ppl.emails, N = S.ppl.names;
+  $('p-count').textContent = `該当 ${nf(rows.length)} 人${rows.length > LIMIT ? `（上位 ${LIMIT} 人を表示。CSV保存は全件）` : ''}`;
+  const badge = (s) => el('span', { class: 'badge ' + (s.startsWith('ホット') ? 'hot' : s === '常時不達' ? 'bad' : s === 'クリック1回' ? 'ok' : ''), text: s });
+  const indView = (p) => {
+    const d = el('div', null, el('div', { text: p.ind }), el('div', { class: 'l2', text: (p.corp ? '法人' : '個人・不明') + '・' + (p.src === '手動' ? '個別設定' : p.src === '調査' ? 'Web調査' : '自動判定') }));
+    const note = (S.ppl.research || [])[p.i];
+    if (p.src === '調査' && note) { const m = note.match(/https?:\/\/\S+/); d.append(el('div', { class: 'l2', text: note.replace(/https?:\/\/\S+/, '').slice(0, 60) }), m ? el('a', { href: m[0], target: '_blank', rel: 'noopener', class: 'l2', text: '根拠を開く' }) : null); }
+    return d;
+  };
+  const indCell = (p) => {
+    const sel = el('select', { class: 'in' }, new Option('（自動判定に戻す）', ''), ...(S.pub.industries || []).map((x) => new Option(x)));
+    sel.value = S.ppl.manual[p.i] || ''; sel.style.minWidth = '150px';
+    sel.addEventListener('change', async () => {
+      sel.disabled = true;
+      try { await apiPost('setIndustry', { email: E[p.i], industry: sel.value }); S.ppl.manual[p.i] = sel.value; await reloadPublic(); }
+      catch (e) { alert(e.message); } finally { sel.disabled = false; }
+    });
+    return sel;
+  };
+  table($('t-people'), [
+    { t: '会社名／氏名・役職', f: (p) => two(p.co || '—', [N[p.i], p.title].filter(Boolean).join('・')) },
+    { t: 'Email', f: (p) => E[p.i] },
+    { t: '法人区分／業態', f: (p) => (edit ? indCell(p) : indView(p)) },
+    { t: '状態', f: (p) => badge(p.status) },
+    { t: '到達／開封', n: 1, f: (p) => two(`${p.dl}／${p.op}`, `配信${p.sent}回`) },
+    { t: '人クリック／不達', n: 1, f: (p) => two(String(p.hc), `不達${p.b}`) },
+    { t: '名刺所有者', f: (p) => p.list },
+  ], rows.slice(0, LIMIT));
+}
+
+/* ---------- データ更新（管理者） ---------- */
+async function loadResearch() {
+  const box = $('rs-status'); if (!S.me) return;
+  try { const s = (await apiPost('researchStatus')).status; box.textContent = s.total ? `調査対象 ${nf(s.total)}件：完了 ${nf(s.done)}／未調査 ${nf(s.todo)}／判断できず ${nf(s.hold)}／失敗 ${nf(s.failed)}（本日のGoogle検索 ${s.searchToday}/${s.searchLimit}件・自動実行 ${s.running ? '動作中' : '停止中'}）` : 'まだ調査を開始していません。'; }
+  catch (e) { box.textContent = '調査状況を取得できませんでした：' + e.message; }
+}
+function renderUpload() {
+  const ok = !!S.me; $('upload-lock').hidden = ok; $('upload-body').hidden = !ok; if (!ok) return;
+  table($('t-weeks'), [
+    { t: '配信日', f: (w) => two(fmtDate(w.date), w.partial ? '集計途中' : '') }, { t: 'ファイル名', f: (w) => w.file }, { t: '行数', n: 1, f: (w) => w.rows || w.stat.sent },
+    { t: '取り込み日時', f: (w) => w.uploadedAt },
+    { t: '', f: (w) => { const b = el('button', { class: 'btn sub small danger', text: '削除' }); b.addEventListener('click', async () => {
+      if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'もう一度押すと削除'; return; }
+      b.disabled = true; try { await apiPost('deleteWeek', { date: w.date }); await reloadPublic(); } catch (e) { alert(e.message); b.disabled = false; } }); return b; } },
+  ], S.m.weeks.slice().reverse());
+}
+function parseCSV(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.length > 1 || (r[0] || '').trim() !== '');
+}
+function csvToRows(text) {
+  const rows = parseCSV(text.replace(/^﻿/, '')); const h = rows[0].map((x) => x.trim()); const col = (n) => h.indexOf(n);
+  for (const n of ['宛先（Email）', '到達 / 不達', '開封 / 未開封', 'リンククリック']) if (col(n) < 0) throw new Error('列「' + n + '」が見つかりません。Sansanの配信結果CSVか確認してください');
+  const c = { e: col('宛先（Email）'), d: col('到達 / 不達'), o: col('開封 / 未開封'), l: col('リンククリック'), r: col('不達理由'), co: col('宛先（会社名）'), dp: col('宛先（部署名）'), t: col('宛先（役職）'), nm: col('宛先（氏名）'), ow: col('名刺所有者') };
+  const g = (row, i) => (i >= 0 ? String(row[i] || '').trim() : '');
+  return rows.slice(1).map((row) => {
+    const e = g(row, c.e).toLowerCase(); if (!e) return null;
+    const dl = g(row, c.d) === '到達', op = g(row, c.o) === '開封', st = op ? 'O' : dl ? 'U' : 'B';
+    const rs = g(row, c.r), lk = g(row, c.l);
+    const toks = lk === '-' || lk === '未クリック' || !lk ? [] : lk.split(/[\r\n]+/).filter(Boolean).map(tokenOf);
+    return [e, g(row, c.co), g(row, c.dp), g(row, c.t), g(row, c.nm), g(row, c.ow), st, !dl && rs && rs !== '-' ? rs : '', toks];
+  }).filter(Boolean);
+}
+async function readText(file) {
+  const buf = await file.arrayBuffer(); let t = new TextDecoder('utf-8').decode(buf);
+  if (!t.includes('宛先（Email）')) { try { t = new TextDecoder('shift_jis').decode(buf); } catch (e) {} }
+  return t;
+}
+async function doImport() {
+  const files = [...($('up-file').files || [])], box = $('up-msg'), btn = $('up-go');
+  box.replaceChildren(); if (!files.length) { msg(box, 'CSVファイルを選んでください', 'bad'); return; }
+  btn.disabled = true;
+  const typed = $('up-date').value.replace(/\D/g, '');
+  files.sort((a, b) => a.name.localeCompare(b.name));
+  for (const f of files) {
+    const m = f.name.match(/(20\d{6})/), date = m ? m[1] : typed.length === 8 ? typed : '';
+    const line = el('p', { class: 'msg', text: `${f.name}：読み込み中…` }); box.append(line);
+    if (!date) { line.className = 'msg bad'; line.textContent = `${f.name}：配信日が分かりません。ファイル名に日付を入れるか、配信日の欄に8桁で入力してください`; continue; }
+    try {
+      const rows = csvToRows(await readText(f));
+      line.textContent = `${f.name}：送信中…（${nf(rows.length)}行）`;
+      const r = await apiPost('import', { date, file: f.name, rows });
+      line.className = 'msg ok'; line.textContent = `${f.name}：${fmtDate(date)} 配信として ${nf(r.rows)} 行を取り込みました（新しい宛先 ${nf(r.added)} 件）`;
+    } catch (e) { line.className = 'msg bad'; line.textContent = `${f.name}：取り込めませんでした。${e.message}`; }
+  }
+  btn.disabled = false; $('up-file').value = '';
+  await reloadPublic();
+}
+
+/* ---------- 管理メンバー（オーナー） ---------- */
+async function loadMembers() {
+  if (!S.me || S.me.role !== 'オーナー') return;
+  try {
+    const r = await apiPost('members');
+    table($('t-members'), [
+      { t: '氏名／メール', f: (x) => two(x.name || '—', x.email) },
+      { t: '権限', f: (x) => { const s = el('select', { class: 'in' }, new Option('オーナー'), new Option('管理者')); s.value = x.role; s.style.minWidth = '110px';
+        s.addEventListener('change', async () => { try { await apiPost('memberUpdate', { email: x.email, role: s.value }); loadMembers(); } catch (e) { alert(e.message); s.value = x.role; } }); return s; } },
+      { t: '状態', f: (x) => el('span', { class: 'badge ' + (x.active ? 'ok' : 'bad'), text: x.active ? '有効' : '停止中' }) },
+      { t: '最終ログイン', f: (x) => two(x.last || '—', x.mustChange ? '初回パスワード未変更' : '') },
+      { t: '操作', f: (x) => el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
+        el('button', { class: 'btn sub small', text: x.active ? '停止' : '再開', onclick: async () => { try { await apiPost('memberUpdate', { email: x.email, active: !x.active }); loadMembers(); } catch (e) { alert(e.message); } } }),
+        el('button', { class: 'btn sub small', text: 'パスワード再発行', onclick: async () => {
+          const pw = genPw(); if (!window.confirm(`${x.email} のパスワードを再発行します。\n新しい初期パスワード：${pw}\n（本人に別経路で伝えてください）`)) return;
+          try { await apiPost('memberReset', { email: x.email, password: pw }); loadMembers(); } catch (e) { alert(e.message); } } })) },
+    ], r.members);
+  } catch (e) { msg($('m-msg'), e.message, 'bad'); }
+}
+function genPw() {
+  const cs = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', a = new Uint32Array(12); crypto.getRandomValues(a);
+  let s = [...a].map((n) => cs[n % cs.length]).join(''); if (!/[0-9]/.test(s)) s = s.slice(0, 11) + '7'; if (!/[A-Za-z]/.test(s)) s = 'K' + s.slice(1); return s;
+}
+
+/* ======================= ログイン ======================= */
+function setSession(token, me) {
+  S.token = token; S.me = me; store.set('mm_token', token); if (!me) S.ppl = null;
+  renderWho(); $('tab-members').hidden = !(me && me.role === 'オーナー');
+  if (!me && ['members'].includes(S.tab)) openTab('summary');
+  if (S.m) { renderPeople(); renderUpload(); }
+}
+function renderWho() {
+  const w = $('who'); w.replaceChildren();
+  if (S.me) {
+    w.append(el('span', { text: `${S.me.name || S.me.email}（${S.me.role}）` }),
+      el('button', { text: 'パスワード変更', onclick: () => openPw(false) }),
+      el('button', { text: 'ログアウト', onclick: async () => { try { await apiPost('logout'); } catch (e) {} setSession(null, null); } }));
+  } else w.append(el('button', { text: '管理者ログイン', onclick: openLogin }));
+}
+function openLogin() { $('l-msg').replaceChildren(); $('m-login').hidden = false; $('l-email').focus(); }
+function openPw(force) { $('pw-msg').replaceChildren(); $('pw-note').textContent = force ? '初期パスワードのままです。新しいパスワードに変更してください。' : ''; $('m-pw').hidden = false; }
+async function afterLogin() {
+  try { const r = await apiPost('people'); S.ppl = r.data; if (S.ppl.emails.length !== S.m.recips.length) await reloadPublic(); } catch (e) { S.ppl = null; }
+  renderPeople(); renderUpload(); loadMembers();
+}
+
+/* ======================= タブ・初期化 ======================= */
+function openTab(id) {
+  S.tab = id;
+  document.querySelectorAll('.sec').forEach((s) => { s.hidden = s.id !== id || !S.m; });
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
+  if (history.replaceState) history.replaceState(null, '', '#' + id);
+  if (!S.m) return;
+  if (id === 'summary') drawCharts();
+  if (id === 'columns') renderColumns();
+  if (id === 'members') loadMembers();
+  if (id === 'upload' && S.me) loadResearch();
+  if ((id === 'people' || id === 'upload') && !S.me) openLogin();
+}
+async function reloadPublic() {
+  const j = await apiGet('public'); S.pub = j.data; S.m = buildModel(S.pub);
+  if (S.me && S.ppl && S.ppl.emails.length !== S.m.recips.length) { try { S.ppl = (await apiPost('people')).data; } catch (e) {} }
+  renderAll();
+}
+
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.tab)));
+document.querySelectorAll('[data-login]').forEach((b) => b.addEventListener('click', openLogin));
+document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('.modal').hidden = true; }));
+$('sel-week').addEventListener('change', (e) => { S.week = e.target.value; renderColumns(); });
+$('sel-col').addEventListener('change', (e) => { S.col = e.target.value; renderColumns(); });
+['p-seg', 'p-ind', 'p-st', 'p-sort', 'p-edit'].forEach((id) => $(id).addEventListener('change', renderPeople));
+let qt; $('p-q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(renderPeople, 200); });
+$('dl-people').addEventListener('click', () => {
+  const E = S.ppl.emails, N = S.ppl.names;
+  downloadCSV('受信者一覧.csv', ['会社名', '部署名', '役職', '氏名', 'メールアドレス', '名刺所有者', 'ドメイン種別', '法人区分', '業態', '業態の判定', '状態', '配信回数', '到達回数', '開封回数', '人クリック回数', 'ボット疑い回数', '不達回数', '最終配信日'],
+    peopleFiltered().map((p) => [p.co, p.dept, p.title, N[p.i], E[p.i], p.list, p.dtype, p.corp ? '法人' : '個人・不明', p.ind, p.src === '手動' ? '個別設定' : p.src === '調査' ? 'Web調査' : '自動判定', p.status, p.sent, p.dl, p.op, p.hc, p.bc, p.b, p.last ? fmtDate(p.last) : '']));
+});
+$('dl-weekly').addEventListener('click', () => downloadCSV('配信回ごとの成績.csv', ['配信日', '状態', '送信数', '到達数', '不達数', '到達率%', '開封数', '開封率%', '人クリック人数', 'ボット疑い', '人CTR%', 'CTOR%'],
+  S.m.weeks.map((w) => { const s = w.stat; return [fmtDate(w.date), w.partial ? '集計途中' : '確定', s.sent, s.dl, s.sent - s.dl, r1(pct(s.dl, s.sent)), s.op, r1(pct(s.op, s.dl)), s.hum, s.bot, r2(pct(s.hum, s.dl)), r1(pct(s.hum, s.op))]; })));
+$('up-go').addEventListener('click', doImport);
+$('rs-reload').addEventListener('click', loadResearch);
+$('m-gen').addEventListener('click', () => { $('m-pw').value = genPw(); });
+$('m-add').addEventListener('click', async () => {
+  try { await apiPost('memberAdd', { email: $('m-email').value, name: $('m-name').value, role: $('m-role').value, password: $('m-pw').value });
+    msg($('m-msg'), `${$('m-email').value} を追加しました。初期パスワードを本人に伝えてください。`, 'ok'); $('m-email').value = ''; $('m-name').value = ''; $('m-pw').value = ''; loadMembers(); }
+  catch (e) { msg($('m-msg'), e.message, 'bad'); }
+});
+$('f-login').addEventListener('submit', async (e) => {
+  e.preventDefault(); const btn = e.submitter; if (btn) btn.disabled = true;
+  try {
+    const r = await apiPost('login', { email: $('l-email').value, password: $('l-pw').value });
+    $('l-pw').value = ''; $('m-login').hidden = true; setSession(r.token, r.me); await afterLogin();
+    if (r.me.mustChange) openPw(true);
+  } catch (err) { msg($('l-msg'), err.message, 'bad'); } finally { if (btn) btn.disabled = false; }
+});
+$('f-pw').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('pw-new').value !== $('pw-new2').value) { msg($('pw-msg'), '確認用のパスワードが一致しません', 'bad'); return; }
+  try { await apiPost('changePassword', { oldPassword: $('pw-old').value, newPassword: $('pw-new').value }); ['pw-old', 'pw-new', 'pw-new2'].forEach((id) => { $(id).value = ''; }); msg($('pw-msg'), 'パスワードを変更しました', 'ok'); setTimeout(() => { $('m-pw').hidden = true; }, 900); }
+  catch (err) { msg($('pw-msg'), err.message, 'bad'); }
+});
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { drawCharts(); if (S.tab === 'columns') renderColumns(); }, 200); });
+
+(async function init() {
+  renderWho();
+  try {
+    await reloadPublic();
+    $('loading').hidden = true;
+    if (S.token) { try { const r = await apiPost('me'); setSession(S.token, r.me); await afterLogin(); } catch (e) { setSession(null, null); } }
+    const h = (location.hash || '').slice(1);
+    openTab(document.querySelector(`.tab[data-tab="${h.replace(/[^a-z]/g, '')}"]`) ? h : 'summary');
+  } catch (e) {
+    $('loading').textContent = 'データを読み込めませんでした：' + e.message + '（GAS_API_URL の設定とデプロイを確認してください）';
+  }
+})();
+</script>
+</body>
+</html>
