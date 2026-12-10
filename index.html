@@ -641,6 +641,7 @@ async function loadMembers() {
       { t: '最終ログイン', f: (x) => two(x.last || '—', x.mustChange ? '初回パスワード未変更' : '') },
       { t: '操作', f: (x) => el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
         el('button', { class: 'btn sub small', text: x.active ? '停止' : '再開', onclick: async () => { try { await apiPost('memberUpdate', { email: x.email, active: !x.active }); loadMembers(); } catch (e) { alert(e.message); } } }),
+        el('button', { class: 'btn sub small', text: 'ロック解除', onclick: async () => { try { await apiPost('memberUnlock', { email: x.email }); alert(x.email + ' のログインロックを解除しました'); } catch (e) { alert(e.message); } } }),
         el('button', { class: 'btn sub small', text: 'パスワード再発行', onclick: async () => {
           const pw = genPw(); if (!window.confirm(`${x.email} のパスワードを再発行します。\n新しい初期パスワード：${pw}\n（本人に別経路で伝えてください）`)) return;
           try { await apiPost('memberReset', { email: x.email, password: pw }); loadMembers(); } catch (e) { alert(e.message); } } })) },
